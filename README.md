@@ -1,6 +1,6 @@
 # Multilingual Lecture Transcription System
 
-**Thesis:** An Automated Multilingual Lecture Transcription and Intelligent Note Generation System  
+An Automated Multilingual Lecture Transcription and Intelligent Note Generation System  
 Using Transformer-Based Speech Recognition and Abstractive Text Summarization
 
 ---
