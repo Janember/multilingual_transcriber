@@ -83,7 +83,7 @@ st.markdown("""
 
 # ── Header ────────────────────────────────────────────────
 
-st.title("Multilingual idk")
+st.title("Multilingual Lecture Transcription")
 st.caption("Multilingual Lecture Transcription · EN / TL / CEB")
 
 # ── Session state ─────────────────────────────────────────

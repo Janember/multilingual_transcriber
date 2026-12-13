@@ -42,8 +42,8 @@ async function startCapture(streamId, language) {
 
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        // audio: { echoCancellation: true, noiseSuppression: true },
+        // audio: false,
+        audio: { echoCancellation: true, noiseSuppression: true },
         video: false,
       });
       console.log("[MeetScribe/offscreen] Mic stream OK");

@@ -22,7 +22,7 @@ from corrector   import Corrector
 class TextInput(BaseModel):
     text: str
 
-app = FastAPI(title="Badger Multilingual", version="1.1.0")
+app = FastAPI(title="Multilingual Transcriber", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
