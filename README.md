@@ -26,7 +26,7 @@ meet_transcriber/
 │   └── app.py              Streamlit dashboard
 │
 ├── requirements.txt
-└── README.md               (this file)
+└── README.md               
 ```
 
 ---
