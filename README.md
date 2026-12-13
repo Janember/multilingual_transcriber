@@ -1,4 +1,4 @@
-# MeetScribe — Multilingual Lecture Transcription System
+# Multilingual Lecture Transcription System
 
 **Thesis:** An Automated Multilingual Lecture Transcription and Intelligent Note Generation System  
 Using Transformer-Based Speech Recognition and Abstractive Text Summarization
@@ -67,7 +67,7 @@ Open: http://localhost:8501
 2. Enable **Developer mode** (top-right toggle)
 3. Click **Load unpacked** → select the `chrome_extension/` folder
 4. Open [Google Meet](https://meet.google.com) and start or join a meeting
-5. Click the MeetScribe extension icon
+5. Click the extension icon
 6. Choose language → click **Start transcription**
 7. Watch the transcript appear in the Streamlit dashboard
 
@@ -99,35 +99,6 @@ The Chrome extension uses `MediaRecorder` to produce 2-second webm/opus chunks, 
 
 ### Summarization
 On demand (not automatic) to avoid hallucination. Long transcripts are split into ~900-word chunks, each summarized separately, then joined. Key points are extracted from the final summary.
-
----
-
-## What to do next (development roadmap)
-
-### Phase 1 — Accuracy (do this first)
-- [ ] Upgrade Whisper model from `base` → `small` or `medium` for better Tagalog/Cebuano accuracy
-- [ ] Test with real lecture audio; tune `CONF_THRESHOLD` in `jargon.py`
-- [ ] Add a domain-specific vocabulary list (academic terms) to reduce jargon false-positives
-- [ ] Experiment with `csebuetnlp/mT5_multilingual_XLSum` for multilingual summarization
-
-### Phase 2 — Features
-- [ ] Speaker diarization (pyannote-audio): label who is speaking
-- [ ] Timestamped transcript segments (already in session data, expose in UI)
-- [ ] Per-language confidence display in Streamlit
-- [ ] Jargon definition lookup (Wikipedia API)
-- [ ] Edit mode: user can correct flagged words inline
-
-### Phase 3 — Robustness
-- [ ] Replace in-memory `session.py` with SQLite (`aiosqlite`) for persistence across restarts
-- [ ] Add authentication to the FastAPI server
-- [ ] Handle reconnection in the WebSocket (exponential backoff)
-- [ ] Unit tests for `transcriber.py`, `jargon.py`, `summarizer.py`
-
-### Phase 4 — Thesis evaluation
-- [ ] WER (Word Error Rate) measurement against ground-truth transcripts
-- [ ] ROUGE score for summarizer evaluation
-- [ ] User study: lecturers rate transcript accuracy for each language
-- [ ] Latency benchmarks: audio-in → transcript-out time per model size
 
 ---
 

@@ -7,17 +7,22 @@ import json
 import tempfile
 import os
 import traceback
+from pydantic import BaseModel
 
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 
 from transcriber import WhisperTranscriber
 from summarizer  import Summarizer
 from jargon      import JargonDetector
 from session     import TranscriptSession
+from corrector   import Corrector
 
-app = FastAPI(title="MeetScribe API", version="1.1.0")
+class TextInput(BaseModel):
+    text: str
+
+app = FastAPI(title="Multilingual Transcriber", version="1.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -29,6 +34,7 @@ transcriber = WhisperTranscriber(model_size="medium")
 summarizer  = Summarizer()
 jargon_det  = JargonDetector()
 session     = TranscriptSession()
+corrector = Corrector()
 
 SUPPORTED_LANGS = {
     "auto": None,
@@ -87,6 +93,9 @@ async def audio_ws(websocket: WebSocket, lang: str = "auto"):
                 print("[WS] Empty transcription — skipping")
                 continue
 
+            result["text"] = corrector.correct(result["text"])
+            for seg in result.get("segments", []):
+                seg["text"] = corrector.correct(seg["text"])
             # ── Jargon detection ──────────────────────────
             try:
                 flagged = jargon_det.detect(result["text"], result.get("segments", []))
@@ -142,6 +151,13 @@ async def summarize_now():
     session.set_notes(notes)
     return {"notes": notes}
 
+@app.post("/summarize/text")
+async def summarize_text(body: TextInput):
+    """Summarize arbitrary text directly — used for offline evaluation."""
+    if not body.text.strip():
+        raise HTTPException(status_code=400, detail="No text provided.")
+    notes = await asyncio.to_thread(summarizer.summarize, body.text)
+    return {"notes": notes}
 
 @app.get("/jargon")
 def get_jargon():
@@ -158,6 +174,24 @@ def export_session(fmt: str = "json"):
         return {"content": session.to_markdown()}
     raise HTTPException(status_code=400, detail="fmt must be json | txt | markdown")
 
+
+@app.post("/test/transcribe")
+async def test_transcribe(file: UploadFile = File(...)):
+    """Test endpoint for WER evaluation — transcribes an uploaded audio file."""
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        content = await file.read()
+        tmp.write(content)
+        tmp_path = tmp.name
+    try:
+        result = await asyncio.to_thread(
+            transcriber.transcribe, tmp_path, language=None
+        )
+    finally:
+        os.unlink(tmp_path)
+    return {
+        "text":     result["text"],
+        "language": result.get("language", "unknown")
+    }
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
