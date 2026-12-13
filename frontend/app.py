@@ -10,6 +10,7 @@ import json
 import re
 import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 API_BASE   = "http://localhost:8000"
 POLL_EVERY = 2
@@ -31,8 +32,7 @@ LANG_COLORS = {
 STRIP_MARKERS = re.compile(r"\[(?:EN|TL|CEB|\?\?)\]\s*")
 
 st.set_page_config(
-    page_title="MeetScribe",
-    page_icon="🎙",
+    page_title="Multilingual Transcription",
     layout="wide",
 )
 
@@ -83,22 +83,27 @@ st.markdown("""
 
 # ── Header ────────────────────────────────────────────────
 
-st.title("🎙 MeetScribe")
+st.title("Multilingual idk")
 st.caption("Multilingual Lecture Transcription · EN / TL / CEB")
 
 # ── Session state ─────────────────────────────────────────
 
-for key, default in [
-    ("last_entry_id", -1),
-    ("transcript_html", []),
-    ("jargon_items", []),
-    ("notes", {}),
-    ("lang_stats", {}),
-    ("cs_count", 0),
-    ("auto_refresh", True),
-]:
-    if key not in st.session_state:
-        st.session_state[key] = default
+def init_session_state():
+    defaults = {
+        "transcript_html": [],
+        "jargon_items":    [],
+        "notes":           {},
+        "lang_stats":      {},
+        "cs_count":        0,
+        "last_entry_id":   -1,
+        "just_reset":      False,
+        "auto_refresh":    True,
+    }
+    for key, value in defaults.items():
+        if key not in st.session_state:
+            st.session_state[key] = value
+
+init_session_state()
 
 # ── Sidebar ───────────────────────────────────────────────
 
@@ -107,11 +112,11 @@ with st.sidebar:
     st.session_state.auto_refresh = st.toggle(
         "Auto-refresh (2s)", value=st.session_state.auto_refresh
     )
-    if st.button("🔄 Refresh now"):
+    if st.button("Refresh now"):
         st.rerun()
 
     st.divider()
-    if st.button("🧠 Generate notes", use_container_width=True):
+    if st.button("Generate notes", use_container_width=True):
         with st.spinner("Summarizing transcript…"):
             try:
                 r = requests.post(f"{API_BASE}/summarize", timeout=90)
@@ -123,7 +128,7 @@ with st.sidebar:
 
     st.divider()
     fmt = st.selectbox("Export format", ["json", "txt", "markdown"])
-    if st.button("⬇️ Export", use_container_width=True):
+    if st.button("Export", use_container_width=True):
         try:
             r = requests.get(f"{API_BASE}/export", params={"fmt": fmt}, timeout=10)
             r.raise_for_status()
@@ -138,14 +143,13 @@ with st.sidebar:
             st.error(f"Export failed: {e}")
 
     st.divider()
-    if st.button("🗑️ Reset session", use_container_width=True):
+    if st.button("Reset session", use_container_width=True):
         requests.post(f"{API_BASE}/session/reset", timeout=5)
-        for k in ("last_entry_id", "transcript_html", "jargon_items",
-                  "notes", "lang_stats", "cs_count"):
-            st.session_state[k] = -1 if k == "last_entry_id" else \
-                                   0  if k == "cs_count" else \
-                                   []  if k in ("transcript_html", "jargon_items") else {}
+        st.session_state.clear()
+        init_session_state()
+        st.session_state["just_reset"] = True
         st.rerun()
+        
 
 # ── Poll backend ──────────────────────────────────────────
 
@@ -183,20 +187,28 @@ try:
 except Exception:
     data = None
 
-if data:
-    new_entries = [e for e in data.get("entries", [])
-                   if e["id"] > st.session_state.last_entry_id]
-    for e in new_entries:
-        st.session_state.transcript_html.append(render_entry(e))
-        st.session_state.last_entry_id = max(
-            st.session_state.last_entry_id, e["id"]
-        )
+if not st.session_state.get("just_reset", False):
+    try:
+        r    = requests.get(f"{API_BASE}/session", timeout=5)
+        data = r.json() if r.ok else None
+    except Exception:
+        data = None
 
-    st.session_state.jargon_items = data.get("jargon", [])
-    st.session_state.lang_stats   = data.get("language_stats", {})
-    st.session_state.cs_count     = data.get("code_switch_count", 0)
-    if data.get("notes"):
-        st.session_state.notes = data["notes"]
+    if data:
+        new_entries = [e for e in data.get("entries", [])
+                       if e["id"] > st.session_state.last_entry_id]
+        for e in new_entries:
+            st.session_state.transcript_html.append(render_entry(e))
+            st.session_state.last_entry_id = max(
+                st.session_state.last_entry_id, e["id"]
+            )
+        st.session_state.jargon_items = data.get("jargon", [])
+        st.session_state.lang_stats   = data.get("language_stats", {})
+        st.session_state.cs_count     = data.get("code_switch_count", 0)
+        if data.get("notes"):
+            st.session_state.notes = data["notes"]
+else:
+    st.session_state["just_reset"] = False
 
 # ── Language stats bar ────────────────────────────────────
 
@@ -220,7 +232,7 @@ col_left, col_right = st.columns([3, 2])
 
 with col_left:
     st.subheader("Live transcript")
-    if not st.session_state.transcript_html:
+    if not st.session_state.get("transcript_html"):
         st.info(
             "Waiting for audio… Start the Chrome extension on your "
             "Google Meet tab, then speak."
@@ -231,7 +243,7 @@ with col_left:
                 st.markdown(html_line, unsafe_allow_html=True)
 
 with col_right:
-    tab_notes, tab_jargon = st.tabs(["📝 Notes", "🔍 Jargon"])
+    tab_notes, tab_jargon = st.tabs(["Notes", "Jargon"])
 
     with tab_notes:
         notes = st.session_state.notes

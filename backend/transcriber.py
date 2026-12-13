@@ -10,20 +10,31 @@ from collections import Counter
 
 # ── Config ────────────────────────────────────────────────
 
-NO_SPEECH_THRESHOLD = 0.65   # skip segment if Whisper doubts speech
-AVG_LOGPROB_FLOOR   = -1.2   # skip segment if confidence too low
+NO_SPEECH_THRESHOLD = 1   # skip segment if Whisper doubts speech
+AVG_LOGPROB_FLOOR   = -1.5   # skip segment if confidence too low
+
+# Detect prompt hallucination
+PROMPT_FRAGMENTS = [
+    "the lecturer code-switches",
+    "philippine english pronunciation",
+    "transcript of a filipino",
+    "common words: ang",
+]
 
 ACCEPTED_LANGUAGES = {
     "english", "tagalog", "filipino", "cebuano",  
-    "en", "tl", "fil", "ceb",                     
+    "en", "tl", "fil", "ceb", "nn", "no",
 }
 
 # Biases Whisper toward Philippine English and Filipino speech patterns.
 # This single line meaningfully improves accuracy for code-switched speech.
 INITIAL_PROMPT = (
-    "This is a university lecture. The speaker uses English, Tagalog, and Cebuano Filipino. "
-    "Common Filipino words: ang, mga, na, sa, ng, ay, at, ito, siya, niya, ko, mo, naman, "
-    "kaya, pero, dahil, talaga, lang, din, rin, dito, kung, bakit, paano, tayo, kami."
+    "Transcript of a Filipino university lecture. "
+    "The lecturer code-switches between English, Tagalog, and Cebuano. "
+    "Philippine English pronunciation is used. "
+    "Common words: ang, mga, na, sa, yung, kasi, talaga, naman, pero, "
+    "tapos, ganun, parang, diba, eto, yun, hindi, oo, sige, pwede. "
+    "Technical and academic terms are spoken in English."
 )
 
 LANG_CODE_MAP = {
@@ -41,6 +52,21 @@ class WhisperTranscriber:
         self.model  = whisper.load_model(model_size, device=device)
         self.device = device
         print("[Whisper] Model ready.")
+    def _is_hallucinated(self, text: str) -> bool:
+        text_lower = text.lower().strip()
+        
+        # Check for prompt fragments
+        for fragment in PROMPT_FRAGMENTS:
+            if fragment in text_lower:
+                return True
+        
+        # Check for repetition loops (same word repeated 5+ times)
+        words = text_lower.split()
+        if len(words) >= 5:
+            if len(set(words)) <= 2:  # only 1-2 unique words
+                return True
+        
+        return False
 
     def transcribe(self, audio_path: str, language: str | None = None) -> dict:
         """
@@ -53,11 +79,11 @@ class WhisperTranscriber:
         result = self.model.transcribe(
             audio_path,
             task="transcribe",
-            language=language,          # None = auto-detect
+            language=language if language else None,
             word_timestamps=True,
             verbose=False,
             initial_prompt=INITIAL_PROMPT,
-            temperature=0.0,            # greedy decoding = faster + more consistent
+            temperature=0.0,
             condition_on_previous_text=True,
         )
 
@@ -80,6 +106,9 @@ class WhisperTranscriber:
             logprob   = seg.get("avg_logprob", -1.0)
             text      = seg.get("text", "").strip()
 
+            if self._is_hallucinated(text):
+                print(f"[Whisper] Skipped (hallucination): '{text[:60]}'")
+                return self._empty_result()
             if not text:
                 continue
             if no_speech > NO_SPEECH_THRESHOLD:

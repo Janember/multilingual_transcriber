@@ -3,7 +3,7 @@
 // especially for code-switched Filipino speech.
 
 const WS_BASE       = "ws://localhost:8000/ws/audio";
-const CHUNK_MS      = 8000;    // 8 seconds — better accuracy than 4s
+const CHUNK_MS      = 8000;
 const MIN_BYTES     = 1000;
 const RMS_THRESHOLD = 0.005;
 
@@ -15,6 +15,7 @@ let mixedStream = null;
 let analyser    = null;
 let cycleTimer  = null;
 let isRunning   = false;
+let stopTime    = 0;
 
 chrome.runtime.sendMessage({ type: "OFFSCREEN_READY" }).catch(() => {});
 console.log("[MeetScribe/offscreen] Page loaded, sent READY");
@@ -41,12 +42,13 @@ async function startCapture(streamId, language) {
 
     try {
       micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
+        audio: false,
+        // audio: { echoCancellation: true, noiseSuppression: true },
         video: false,
       });
       console.log("[MeetScribe/offscreen] Mic stream OK");
     } catch (e) {
-      console.warn("[MeetScribe/offscreen] Mic unavailable:", e.message);
+      console.warn("Mic unavailable:", e.message);
       micStream = null;
     }
 
@@ -58,6 +60,7 @@ async function startCapture(streamId, language) {
     const tabSrc = audioCtx.createMediaStreamSource(tabStream);
     tabSrc.connect(dest);
     tabSrc.connect(analyser);
+    tabSrc.connect(audioCtx.destination); // for speaker
 
     if (micStream) {
       const micSrc = audioCtx.createMediaStreamSource(micStream);
@@ -131,6 +134,8 @@ function recordCycle() {
     clearInterval(rmsTimer);
     if (!isRunning) return;
 
+    stopTime = performance.now();
+
     const blob = new Blob(chunks, { type: "audio/webm;codecs=opus" });
     console.log(`[MeetScribe/offscreen] Peak RMS: ${peakRMS.toFixed(4)} | size: ${blob.size}`);
 
@@ -162,7 +167,12 @@ function openWebSocket(language) {
   ws.onclose   = (e) => console.log("[MeetScribe/offscreen] WS closed:", e.code);
   ws.onerror   = (e) => console.error("[MeetScribe/offscreen] WS error:", e);
   ws.onmessage = (event) => {
+    const receiveTime = performance.now();
     const data = JSON.parse(event.data);
+    if (data.text && data.text.trim().length > 0) {
+        const latencyMs = receiveTime - stopTime;
+        console.log("[LATENCY]", latencyMs.toFixed(2));
+    }
     console.log("[MeetScribe/offscreen] Transcript:", data.text);
     chrome.runtime.sendMessage({ type: "TRANSCRIPT_UPDATE", payload: data });
   };
